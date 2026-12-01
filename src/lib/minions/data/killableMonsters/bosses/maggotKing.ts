@@ -103,7 +103,7 @@ const mageKillable: KillableMonster = {
 			items: [
 				{ itemID: itemID('Harmonised nightmare staff'), boostPercent: 8 },
 				{ itemID: itemID('Twinflame staff'), boostPercent: 6 },
-				{ itemID: itemID("Tumeken's shadow"), boostPercent: 3 }			
+				{ itemID: itemID("Tumeken's shadow"), boostPercent: 3 }
 			]
 		},
 		{
