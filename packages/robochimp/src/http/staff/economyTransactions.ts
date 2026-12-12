@@ -102,10 +102,16 @@ economyTransactionServer.get('/:id', async c => {
 		return httpErr.BAD_REQUEST({ message: 'Invalid transaction ID. Must be a valid UUID' });
 	}
 
+	const botParam = c.req.query('bot');
+
 	try {
-		const transaction = await osbClient.economyTransaction.findUnique({
-			where: { id }
-		});
+		const transaction =
+			botParam === 'bso'
+				? await bsoClient.economyTransaction.findUnique({ where: { id } })
+				: botParam === 'osb'
+					? await osbClient.economyTransaction.findUnique({ where: { id } })
+					: ((await osbClient.economyTransaction.findUnique({ where: { id } })) ??
+						(await bsoClient.economyTransaction.findUnique({ where: { id } })));
 
 		if (!transaction) {
 			return httpErr.NOT_FOUND({ message: 'Transaction not found' });

@@ -6,6 +6,8 @@ import {
 	SpecialResponse
 } from '@oldschoolgg/discord';
 import { objectValues, Time } from '@oldschoolgg/toolkit';
+import { isValidDiscordSnowflake } from '@oldschoolgg/util';
+import { DiscordSnowflake } from '@sapphire/snowflake';
 import { Items } from 'oldschooljs';
 
 import { activity_type_enum } from '@/prisma/main/enums.js';
@@ -90,6 +92,7 @@ import type {
 	YamaActivityTaskOptions,
 	ZalcanoActivityTaskOptions
 } from '@/lib/types/minions.js';
+import { queuedTripStorage } from '@/lib/util/queuedTripContext.js';
 import { giantsFoundryAlloys } from '@/mahoji/lib/abstracted_commands/giantsFoundryCommand.js';
 import puroOptions from '@/mahoji/lib/abstracted_commands/puroPuroCommand.js';
 import { slayerNewTaskCommand } from '@/mahoji/lib/abstracted_commands/slayerTaskCommand.js';
@@ -1062,13 +1065,31 @@ export async function repeatTrip(
 	}
 	const commandName =
 		typeof handler.commandName === 'function' ? handler.commandName(args as any) : handler.commandName;
+	const isQueued =
+		Boolean(queuedTripStorage.getStore()) ||
+		(interaction as unknown as { token?: string }).token === 'synthetic-token';
+	let continueDeltaMillis: number | null = null;
+	if (!isQueued) {
+		const clickTs = isValidDiscordSnowflake(interaction.id)
+			? Number(DiscordSnowflake.timestampFrom(interaction.id))
+			: interaction.createdTimestamp;
+		const msgTs =
+			interaction.messageId && isValidDiscordSnowflake(interaction.messageId)
+				? Number(DiscordSnowflake.timestampFrom(interaction.messageId))
+				: 0;
+		const finishTs = activity.finish_date.getTime();
+		if (msgTs > 0 && msgTs >= finishTs - 5000 && clickTs >= msgTs) {
+			continueDeltaMillis = clickTs - msgTs;
+		} else if (finishTs > 0 && clickTs >= finishTs) {
+			continueDeltaMillis = clickTs - finishTs;
+		}
+	}
 	return runCommand({
 		commandName,
-		isContinue: true,
+		isContinue: !isQueued,
 		args: commandArgs,
 		interaction,
 		user,
-		continueDeltaMillis: 0
-		// TODO: continueDeltaMillis: interaction.createdAt.getTime() - (interaction.message?.createdTimestamp ?? 0)
+		continueDeltaMillis
 	});
 }

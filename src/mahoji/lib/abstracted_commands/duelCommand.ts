@@ -54,7 +54,7 @@ async function handleFinishUpdates({
 				guild_id: guildId ? BigInt(guildId) : null,
 				sender: BigInt(loser.id),
 				recipient: BigInt(winner.id),
-				items_sent: new Bank().add('Coins').toJSON(),
+				items_sent: new Bank().add('Coins', amountGPWinnerReceives).toJSON(),
 				type: 'duel'
 			}
 		}),

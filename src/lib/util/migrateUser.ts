@@ -16,8 +16,13 @@ export async function migrateUser(_source: string | MUser, _dest: string | MUser
 		throw new UserError('Destination user cannot be the same as the source!');
 	}
 
-	// First check for + cancel active GE Listings:
-	await Promise.all([cancelUsersListings(sourceUser), cancelUsersListings(destUser)]);
+	// First check for + cancel active GE Listings & active activities:
+	await Promise.all([
+		cancelUsersListings(sourceUser),
+		cancelUsersListings(destUser),
+		ActivityManager.cancelActivity(sourceUser.id),
+		ActivityManager.cancelActivity(destUser.id)
+	]);
 
 	const transactions = [];
 	transactions.push(prisma.$executeRaw`SET CONSTRAINTS ALL DEFERRED`);
@@ -33,7 +38,14 @@ export async function migrateUser(_source: string | MUser, _dest: string | MUser
 	transactions.push(prisma.minigame.deleteMany({ where: { user_id: destUser.id } }));
 	transactions.push(prisma.playerOwnedHouse.deleteMany({ where: { user_id: destUser.id } }));
 	transactions.push(prisma.pinnedTrip.deleteMany({ where: { user_id: destUser.id } }));
+	transactions.push(prisma.queuedTrip.deleteMany({ where: { user_id: destUser.id } }));
+	transactions.push(prisma.jsonBank.deleteMany({ where: { user_id: destUser.id } }));
+	transactions.push(prisma.tableBank.deleteMany({ where: { user_id: destUser.id } }));
+	transactions.push(prisma.shootingStars.deleteMany({ where: { user_id: destUser.id } }));
+	transactions.push(prisma.notification.deleteMany({ where: { user_id: destUser.id } }));
 	transactions.push(prisma.reclaimableItem.deleteMany({ where: { user_id: destUser.id } }));
+	transactions.push(prisma.giftBox.updateMany({ where: { creator_id: destUser.id }, data: { creator_id: null } }));
+	transactions.push(prisma.giftBox.updateMany({ where: { owner_id: destUser.id }, data: { owner_id: null } }));
 
 	transactions.push(prisma.activity.deleteMany({ where: { user_id: BigInt(destUser.id) } }));
 	transactions.push(prisma.xPGain.deleteMany({ where: { user_id: BigInt(destUser.id) } }));
@@ -90,6 +102,30 @@ export async function migrateUser(_source: string | MUser, _dest: string | MUser
 	);
 	transactions.push(
 		prisma.pinnedTrip.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.queuedTrip.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.jsonBank.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.tableBank.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.shootingStars.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.notification.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.userEvent.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.giftBox.updateMany({ where: { creator_id: sourceUser.id }, data: { creator_id: destUser.id } })
+	);
+	transactions.push(
+		prisma.giftBox.updateMany({ where: { owner_id: sourceUser.id }, data: { owner_id: destUser.id } })
 	);
 	transactions.push(
 		prisma.historicalData.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
@@ -157,12 +193,29 @@ export async function migrateUser(_source: string | MUser, _dest: string | MUser
 			data: { recipient: BigInt(destUser.id) }
 		})
 	);
+	transactions.push(
+		prisma.gamblingTransaction.updateMany({
+			where: { user_id: BigInt(sourceUser.id) },
+			data: { user_id: BigInt(destUser.id) }
+		})
+	);
+	transactions.push(
+		prisma.userLog.updateMany({
+			where: { user_id: BigInt(sourceUser.id) },
+			data: { user_id: BigInt(destUser.id) }
+		})
+	);
 	// GE Listing isn't wiped for destUser.id as that could mess up the GE
 	transactions.push(
 		prisma.gEListing.updateMany({ where: { user_id: sourceUser.id }, data: { user_id: destUser.id } })
 	);
 
 	// Update Users in group activities:
+	const sourceBig = BigInt(sourceUser.id);
+	const destBig = BigInt(destUser.id);
+	transactions.push(
+		prisma.$executeRaw`UPDATE activity SET all_user_ids = array_replace(all_user_ids, ${sourceBig}, ${destBig}) WHERE ${sourceBig} = ANY(all_user_ids)`
+	);
 	const updateUsers = `UPDATE activity
 	SET data = data::jsonb
 		|| CONCAT('{"users":', REPLACE(data->>'users', '${sourceUser.id}', '${destUser.id}'),'}')::jsonb
@@ -172,6 +225,14 @@ export async function migrateUser(_source: string | MUser, _dest: string | MUser
 
 	try {
 		await prisma.$transaction(transactions);
+		await Promise.all([
+			Cache.resetPerkTier(sourceUser.id),
+			Cache.resetPerkTier(destUser.id),
+			Cache.resetUsername(sourceUser.id),
+			Cache.resetUsername(destUser.id),
+			Cache.getRoboChimpUser(sourceUser.id, true),
+			Cache.getRoboChimpUser(destUser.id, true)
+		]).catch(err => Logging.logError(err as Error));
 	} catch (err: unknown) {
 		Logging.logError(err as Error);
 		throw new UserError('Error migrating user. Sorry about that!');

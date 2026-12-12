@@ -262,8 +262,10 @@ export async function flagSuspiciousBondEconomyActivity(
 			.sendMessage(BOND_ALERT_CHANNEL_ID, {
 				content: `**Suspicious Bond / Economy Activity Detected (${BOT_TYPE})**\n• **Bond Gift:** <@${gift.sender_id}> -> <@${gift.recipient_id}> (${gift.quantity}x on ${gift.created_at.toISOString().slice(0, 10)})\n• **Transaction:** <@${senderBig}> -> <@${recipientBig}> (${detailText})`
 			})
-			.catch(() => null);
-	} catch {}
+			.catch(err => Logging.logError(err as Error));
+	} catch (err) {
+		Logging.logError(err as Error);
+	}
 }
 
 export async function giftUserBonds(
@@ -358,9 +360,11 @@ export async function giftUserBonds(
 				.sendMessage(BOND_ALERT_CHANNEL_ID, {
 					content: `**Suspicious Bond Gift Detected (${BOT_TYPE})**\n• **Bond Gift:** <@${sender.id}> -> <@${recipient.id}> (${quantity}x)\n• **Prior Economy Transactions Found:**\n${summary}`
 				})
-				.catch(() => null);
+				.catch(err => Logging.logError(err as Error));
 		}
-	} catch {}
+	} catch (err) {
+		Logging.logError(err as Error);
+	}
 
 	return `You gifted **${quantity}x Bond** to ${recipient.usernameOrMention}! They can redeem it using \`/bonds redeem\` for **${quantity * 7} days** of **Tier ${BOND_DISPLAY_PATRON_TIER} Patron**.`;
 }

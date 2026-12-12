@@ -661,6 +661,46 @@ class CacheManager {
 		return permissions;
 	}
 
+	async getUserRestriction(userId: string): Promise<{ economy_locked?: boolean; suspended_until?: number } | null> {
+		try {
+			return await this.getJson<{ economy_locked?: boolean; suspended_until?: number }>(
+				`user:restrictions:${userId}`
+			);
+		} catch {
+			return null;
+		}
+	}
+
+	async getInteractiveEvent<T extends object = Record<string, unknown>>(userId: string): Promise<T | null> {
+		try {
+			return await this.getJson<T>(`${BOT_TYPE.toLowerCase()}:interactive_event:${userId}`);
+		} catch {
+			return null;
+		}
+	}
+
+	async setInteractiveEvent(userId: string, payload: object, ttlSeconds: number): Promise<void> {
+		try {
+			await this.setJsonWithTTL(
+				`${BOT_TYPE.toLowerCase()}:interactive_event:${userId}`,
+				payload,
+				Math.max(10, Math.floor(ttlSeconds))
+			);
+		} catch {}
+	}
+
+	async deleteInteractiveEvent(userId: string): Promise<void> {
+		try {
+			await this.client.del(`${BOT_TYPE.toLowerCase()}:interactive_event:${userId}`);
+		} catch {}
+	}
+
+	async writeInteractiveEventResult(challengeId: string, payload: object): Promise<void> {
+		try {
+			await this.setJsonWithTTL(`mod:event_result:${challengeId}`, payload, TTL.Day * 7);
+		} catch {}
+	}
+
 	async close() {
 		await this.client.quit();
 	}

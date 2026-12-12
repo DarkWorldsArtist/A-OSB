@@ -12,13 +12,17 @@ export async function rawCommandHandlerInner({
 	command,
 	options,
 	ignoreUserIsBusy,
-	rng
+	rng,
+	isContinue,
+	continueDeltaMs
 }: {
 	interaction: OSInteraction;
 	command: AnyCommand;
 	options: CommandOptions;
 	ignoreUserIsBusy?: true;
 	rng: RNGProvider;
+	isContinue?: boolean;
+	continueDeltaMs?: number | null;
 }): CommandResponse {
 	// Permissions
 	if (command.requiredPermissions) {
@@ -57,7 +61,9 @@ export async function rawCommandHandlerInner({
 			command,
 			interaction,
 			options,
-			user
+			user,
+			isContinue,
+			continueDeltaMs
 		});
 		if (inhibitedResponse) {
 			return {

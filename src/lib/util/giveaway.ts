@@ -49,13 +49,17 @@ FROM users
 WHERE id IN (SELECT user_id FROM giveaway_users)
 AND "minion.ironman" = false
 AND id != ${giveaway.user_id}
-ORDER BY random()
-LIMIT 1;
+ORDER BY random();
 `;
-	const id = result[0]?.id;
-	if (!id) return null;
-	const user = await mUserFetch(id);
-	return user;
+	for (const row of result) {
+		if (await Cache.isUserBlacklisted(row.id)) continue;
+		const restriction = await Cache.getUserRestriction(row.id);
+		if (restriction?.economy_locked || (restriction?.suspended_until && restriction.suspended_until > Date.now())) {
+			continue;
+		}
+		return mUserFetch(row.id);
+	}
+	return null;
 }
 
 export const updateGiveawayMessage = debounce(async (_giveaway: Giveaway, winner?: MUser | null) => {

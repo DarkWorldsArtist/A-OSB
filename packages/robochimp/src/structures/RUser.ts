@@ -25,7 +25,15 @@ export class RUser {
 		return this._user.id;
 	}
 	get bits(): Bits[] {
-		return [...new Set(this._groupUsers.flatMap(u => u.bits))] as Bits[];
+		const nonInheritedBits = new Set<number>([Bits.Admin, Bits.Moderator, Bits.Trusted, Bits.SupportStaff]);
+		return [
+			...new Set([
+				...this._user.bits,
+				...this._groupUsers
+					.filter(u => u.id !== this._user.id)
+					.flatMap(u => u.bits.filter(b => !nonInheritedBits.has(b)))
+			])
+		] as Bits[];
 	}
 
 	get patreonBits(): Bits[] {

@@ -667,19 +667,28 @@ Date: ${dateFm(date)}`;
 			return result;
 		}
 		if (options.player?.list_trades) {
+			const targetId = options.player.list_trades.user.user.id;
+			const partnerId = options.player.list_trades.partner?.user.id;
+			const guildIdInput = options.player.list_trades.guild_id;
+			const idRegex = /^\d{15,21}$/;
+			if (!idRegex.test(targetId) || (partnerId && !idRegex.test(partnerId))) {
+				return 'Invalid user ID.';
+			}
+			if (guildIdInput && !idRegex.test(guildIdInput)) {
+				return 'Invalid guild ID.';
+			}
+
 			const baseSql =
 				'SELECT date, sender::text as sender_id, recipient::text as recipient_id, s.username as sender, r.username as recipient, items_sent, items_received, type, guild_id::text from economy_transaction e inner join users s on sender = s.id::bigint inner join users r on recipient = r.id::bigint';
 			const where: string[] = [];
-			if (options.player.list_trades.partner) {
-				const inUsers = `(${options.player.list_trades.partner.user.id}, ${options.player.list_trades.user.user.id})`;
+			if (partnerId) {
+				const inUsers = `(${BigInt(partnerId)}, ${BigInt(targetId)})`;
 				where.push(`(sender IN ${inUsers} AND recipient IN ${inUsers})`);
 			} else {
-				where.push(
-					`(sender = ${options.player.list_trades.user.user.id} OR recipient = ${options.player.list_trades.user.user.id})`
-				);
+				where.push(`(sender = ${BigInt(targetId)} OR recipient = ${BigInt(targetId)})`);
 			}
-			if (options.player.list_trades.guild_id) {
-				where.push(`guild_id = ${options.player.list_trades.guild_id}`);
+			if (guildIdInput) {
+				where.push(`guild_id = ${BigInt(guildIdInput)}`);
 			}
 
 			const sql = `${`${baseSql} WHERE ${where.join(' AND ')}`} ORDER BY date DESC`;

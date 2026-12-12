@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import { ensureAuthenticated, ensureModeratorUser } from '@/http/middlewares.js';
 import { type HonoServerGeneric, httpErr, httpRes } from '@/http/serverUtil.js';
+import { syncBlacklists } from '@/lib/syncBlacklists.js';
+import { Bits } from '@/util.js';
 
 export const blacklistServer = new Hono<HonoServerGeneric>();
 blacklistServer.use(ensureAuthenticated);
@@ -81,6 +83,16 @@ blacklistServer.put('/', async c => {
 			return httpErr.BAD_REQUEST({ message: 'Entity is already blacklisted' });
 		}
 
+		if (type === 'user') {
+			const targetUser = await c.get('prisma').user.findUnique({
+				where: { id: BigInt(id) },
+				select: { bits: true }
+			});
+			if (targetUser && (targetUser.bits.includes(Bits.Admin) || targetUser.bits.includes(Bits.Moderator))) {
+				return httpErr.FORBIDDEN({ message: 'Cannot blacklist a moderator or admin.' });
+			}
+		}
+
 		const blacklistedEntity = await c.get('prisma').blacklistedEntity.create({
 			data: {
 				id: BigInt(id),
@@ -88,6 +100,8 @@ blacklistServer.put('/', async c => {
 				reason: reason ?? null
 			}
 		});
+
+		await syncBlacklists();
 
 		const serializedEntity = {
 			...blacklistedEntity,
@@ -120,6 +134,8 @@ blacklistServer.delete('/:id', async c => {
 		await c.get('prisma').blacklistedEntity.delete({
 			where: { id: BigInt(id) }
 		});
+
+		await syncBlacklists();
 
 		return httpRes.JSON({ message: 'Entity removed from blacklist' });
 	} catch (error) {

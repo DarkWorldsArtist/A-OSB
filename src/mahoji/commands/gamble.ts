@@ -269,6 +269,12 @@ export const gambleCommand = defineCommand({
 			if (senderUser.isIronman || recipientuser.isIronman) {
 				return 'One of you is an ironman.';
 			}
+			if (await recipientuser.isBlacklisted()) {
+				return 'That user is blacklisted.';
+			}
+			if ((await Cache.getUserRestriction(recipientuser.id))?.economy_locked) {
+				return 'That user cannot receive items right now.';
+			}
 			await interaction.confirmation(
 				`Are you sure you want to give a random stack of items from your bank to ${recipientuser.usernameOrMention}? Untradeable and favorited items are not included.`
 			);

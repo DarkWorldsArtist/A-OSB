@@ -39,11 +39,13 @@ declare global {
 global.globalClient = client;
 client.on('messageCreate', async msg => {
 	try {
-		const [isUserBlacklisted, isGuildBlacklisted] = await Promise.all([
+		const [isUserBlacklisted, isGuildBlacklisted, restriction] = await Promise.all([
 			Cache.isUserBlacklisted(msg.author_id),
-			msg.guild_id ? Cache.isGuildBlacklisted(msg.guild_id) : false
+			msg.guild_id ? Cache.isGuildBlacklisted(msg.guild_id) : false,
+			Cache.getUserRestriction(msg.author_id)
 		]);
 		if (isUserBlacklisted || isGuildBlacklisted) return;
+		if (restriction?.suspended_until && restriction.suspended_until > Date.now()) return;
 	} catch (err) {
 		Logging.logError(err as Error);
 	}
@@ -55,11 +57,13 @@ client.on('interactionCreate', async itx => {
 	const guildId = itx.guild_id ?? null;
 	const userId = (itx.member?.user.id ?? itx.user?.id)!;
 	try {
-		const [isUserBlacklisted, isGuildBlacklisted] = await Promise.all([
+		const [isUserBlacklisted, isGuildBlacklisted, restriction] = await Promise.all([
 			Cache.isUserBlacklisted(userId),
-			guildId ? Cache.isGuildBlacklisted(guildId) : false
+			guildId ? Cache.isGuildBlacklisted(guildId) : false,
+			Cache.getUserRestriction(userId)
 		]);
 		if (isUserBlacklisted || isGuildBlacklisted) return;
+		if (restriction?.suspended_until && restriction.suspended_until > Date.now()) return;
 	} catch (err) {
 		Logging.logError(err as Error);
 	}

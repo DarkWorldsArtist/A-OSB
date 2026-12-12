@@ -41,7 +41,35 @@ class SActivityManager {
 	}
 
 	async cancelActivity(userID: string): Promise<void> {
-		await prisma.activity.deleteMany({ where: { user_id: BigInt(userID), completed: false } });
+		const userBigInt = BigInt(userID);
+		await prisma.activity.deleteMany({ where: { user_id: userBigInt, completed: false } });
+		const groupActivities = await prisma.activity.findMany({
+			where: {
+				completed: false,
+				all_user_ids: { has: userBigInt }
+			}
+		});
+		for (const act of groupActivities) {
+			const remainingIds = act.all_user_ids.filter(id => id !== userBigInt);
+			if (remainingIds.length === 0) {
+				await prisma.activity.delete({ where: { id: act.id } });
+			} else {
+				const rawData =
+					act.data && typeof act.data === 'object' && !Array.isArray(act.data)
+						? { ...(act.data as Record<string, unknown>) }
+						: {};
+				if (Array.isArray(rawData.users)) {
+					rawData.users = rawData.users.filter(u => String(u) !== userID);
+				}
+				await prisma.activity.update({
+					where: { id: act.id },
+					data: {
+						all_user_ids: remainingIds,
+						data: rawData as PrismaCompatibleJsonObject
+					}
+				});
+			}
+		}
 	}
 
 	async startTrip<T extends ActivityTaskData>(tripData: Omit<T, 'finishDate' | 'id'>) {

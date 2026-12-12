@@ -1,6 +1,9 @@
 import type { InhibitorResult } from '@/discord/preCommand.js';
 import { BadgesEnum, Channel, globalConfig } from '@/lib/constants.js';
+import { checkInteractiveEvent } from '@/lib/interactiveEvent.js';
 import { minionBuyButton } from '@/lib/sharedComponents.js';
+
+const ECONOMY_RESTRICTED_COMMANDS = new Set(['trade', 'pay', 'gift', 'giveaway', 'ge', 'gamble']);
 
 type InhibitorRunOptions = {
 	user: MUser;
@@ -40,12 +43,30 @@ const inhibitors: Inhibitor[] = [
 		}
 	},
 	{
-		name: 'minionNotBusy',
+		name: 'economyRestriction',
 		run: async ({ user, command }) => {
+			if (!ECONOMY_RESTRICTED_COMMANDS.has(command.name)) return false;
+			const restriction = await Cache.getUserRestriction(user.id);
+			if (restriction?.economy_locked) {
+				return {
+					content: 'Your account is currently restricted from trading. Please contact support.'
+				};
+			}
+			return false;
+		}
+	},
+	{
+		name: 'minionNotBusy',
+		run: async ({ user, command, interaction }) => {
 			if (!command.attributes?.requiresMinionNotBusy) return false;
 
 			if (await user.minionIsBusy()) {
 				return { content: 'Your minion must not be busy to use this command.' };
+			}
+
+			const eventPrompt = await checkInteractiveEvent(user, interaction);
+			if (eventPrompt) {
+				return eventPrompt;
 			}
 
 			return false;

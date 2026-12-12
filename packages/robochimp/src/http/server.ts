@@ -17,7 +17,7 @@ export async function startServer(port: number) {
 	app.use(
 		cors({
 			origin: globalConfig.frontendUrl,
-			allowMethods: ['GET', 'POST', 'OPTIONS'],
+			allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
 			allowHeaders: ['Content-Type', 'x-patreon-signature', 'x-hub-signature'],
 			credentials: true
 		})

@@ -4,6 +4,7 @@ import { omit } from 'remeda';
 import type { Prisma } from '@/prisma/main.js';
 import type { ActivityTaskData, ActivityTaskOptions } from '@/lib/types/minions.js';
 import { isGroupActivity } from '@/lib/util/activityTypeCheck.js';
+import { queuedTripStorage } from '@/lib/util/queuedTripContext.js';
 
 export type DatabaseStoredActivityData = Omit<
 	ActivityTaskOptions,
@@ -42,6 +43,9 @@ export default async function addSubTaskToActivityTask(taskToAdd: Omit<ActivityT
 	const finishDate = new Date(Date.now() + duration);
 
 	const newData: DatabaseStoredActivityData = omit(taskToAdd, ['type', 'userID', 'channelId', 'duration']);
+	if (queuedTripStorage.getStore() === true) {
+		(newData as Record<string, unknown>)._queued = true;
+	}
 
 	const data: Prisma.ActivityCreateInput = {
 		user_id: BigInt(taskToAdd.userID),

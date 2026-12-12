@@ -1,12 +1,15 @@
 import type { command_name_enum } from '@/prisma/main/enums.js';
 import { getInteractionOptionsForLog } from '@/discord/index.js';
 import { runInhibitors } from '@/discord/inhibitors.js';
+import { queuedTripStorage } from '@/lib/util/queuedTripContext.js';
 
 interface PreCommandOptions {
 	command: AnyCommand;
 	user: MUser;
 	options: CommandOptions;
 	interaction: MInteraction;
+	isContinue?: boolean;
+	continueDeltaMs?: number | null;
 }
 
 export type InhibitorResult = {
@@ -16,10 +19,21 @@ export type InhibitorResult = {
 
 type PrecommandReturn = Promise<undefined | InhibitorResult>;
 
-export async function preCommand({ command, interaction, user, options }: PreCommandOptions): PrecommandReturn {
+export async function preCommand({
+	command,
+	interaction,
+	user,
+	options,
+	isContinue,
+	continueDeltaMs
+}: PreCommandOptions): PrecommandReturn {
 	Logging.logDebug(`${user.logName} ran command: ${command.name}`);
 	const commandName: command_name_enum = command.name as command_name_enum;
-	const logArgs = getInteractionOptionsForLog({ command: commandName, interaction, options });
+	const rawLogArgs = getInteractionOptionsForLog({ command: commandName, interaction, options });
+	const logArgs =
+		queuedTripStorage.getStore() === true
+			? { ...(typeof rawLogArgs === 'object' && rawLogArgs !== null ? rawLogArgs : {}), _queued: true }
+			: rawLogArgs;
 	const logContext = {
 		commandName,
 		userName: user.logName,
@@ -37,7 +51,23 @@ export async function preCommand({ command, interaction, user, options }: PreCom
 			)
 		);
 	}
-	// Todo: get the promise, and pass it thru to the commandFinish to get inihibited, duration, result, etc
+
+	let inhibitResult: InhibitorResult | undefined;
+	if (!user.isAdmin()) {
+		const start = performance.now();
+		inhibitResult = await runInhibitors({
+			user,
+			command,
+			interaction
+		});
+		const end = performance.now();
+		Logging.logPerf({
+			duration: end - start,
+			text: 'Inhibitors',
+			interaction
+		});
+	}
+
 	prisma.commandUsage
 		.create({
 			data: {
@@ -46,26 +76,16 @@ export async function preCommand({ command, interaction, user, options }: PreCom
 				guild_id: interaction.guildId ? BigInt(interaction.guildId) : undefined,
 				command_name: commandName,
 				args: logArgs,
-				inhibited: false,
-				is_mention_command: false
+				inhibited: Boolean(inhibitResult),
+				is_mention_command: false,
+				is_continue: isContinue ?? false,
+				continue_delta_millis:
+					continueDeltaMs != null && Number.isFinite(continueDeltaMs)
+						? BigInt(Math.max(0, Math.round(continueDeltaMs)))
+						: null
 			}
 		})
 		.catch(err => Logging.logError({ err, interaction, context: logContext }));
-
-	if (user.isAdmin()) return;
-
-	const start = performance.now();
-	const inhibitResult = runInhibitors({
-		user,
-		command,
-		interaction
-	});
-	const end = performance.now();
-	Logging.logPerf({
-		duration: end - start,
-		text: 'Inhibitors',
-		interaction
-	});
 
 	if (inhibitResult !== undefined) {
 		return inhibitResult;
